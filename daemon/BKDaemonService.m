@@ -17,8 +17,6 @@
 #define BK_STR2(x) #x
 #define BK_STR(x) BK_STR2(x)
 
-static NSString *const BKDaemonErrorDomain = @"com.backked.daemon";
-
 static NSString *BKDStringFromC(const char *value) {
     if (!value) return @"";
     NSString *str = [NSString stringWithUTF8String:value];

@@ -13,8 +13,6 @@
 #import <sys/stat.h>
 #import <unistd.h>
 
-static NSString *const BKRestoreErrorDomain = @"com.backked.restore";
-
 static NSString *BKRSFromC(const char *s) {
     if (!s) return @"";
     NSString *str = [NSString stringWithUTF8String:s];
