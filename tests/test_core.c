@@ -297,7 +297,12 @@ static void test_archive(void) {
         char buf[8192];
         ssize_t n = pread(tfd, buf, sizeof(buf), 0);
         for (ssize_t i = 0; i + 5 < n; i++) {
-            if (memcmp(buf + i, "Enabled", 7) == 0) { buf[i] ^= 1; pwrite(tfd, buf + i, 1, i); break; }
+            if (memcmp(buf + i, "Enabled", 7) == 0) {
+                buf[i] ^= 1;
+                ssize_t written = pwrite(tfd, buf + i, 1, i);
+                CHECK(written == 1);
+                break;
+            }
         }
         close(tfd);
     }
@@ -344,7 +349,10 @@ static void test_archive(void) {
             for (ssize_t i = 0; i + 5 <= n; i++) if (memcmp(buf + i, "b.txt", 5) == 0) {
                 memcpy(buf + i, "../x1", 5); patched = 1; break;
             }
-            if (patched && n > 0) pwrite(zfd, buf, (size_t)n, 0);
+            if (patched && n > 0) {
+                ssize_t written = pwrite(zfd, buf, (size_t)n, 0);
+                CHECK(written == n);
+            }
             close(zfd);
         }
         CHECK(bk_zip_open(path, &err) == NULL);
