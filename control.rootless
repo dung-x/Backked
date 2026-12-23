@@ -1,0 +1,9 @@
+Package: com.backked.backked-rootless
+Name: Backked (Rootless)
+Version: 0.1.0-1
+Architecture: iphoneos-arm64
+Section: Tweaks
+Depends: mobilesubstrate
+Maintainer: dung-x
+Author: dung-x
+Description: Local backup and restore for installed tweaks, APT sources and tweak preferences. Rootless build for iOS 12+.

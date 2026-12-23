@@ -1,0 +1,16 @@
+# Theos build output
+.theos/
+packages/
+compile_commands.json
+*.deb
+*.dylib
+
+# Host tests and local toolchain output
+build/
+/tmp/
+
+# macOS / editors
+.DS_Store
+*.log
+.vscode/
+.idea/

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Stop the Backked helper daemon before its files are removed or upgraded.
+LABEL="com.backked.daemon"
+PLIST="/var/jb/Library/LaunchDaemons/com.backked.daemon.plist"
+
+LAUNCHCTL="$(command -v launchctl 2>/dev/null || true)"
+if [ -z "$LAUNCHCTL" ]; then
+	for candidate in /bin/launchctl /usr/bin/launchctl /var/jb/bin/launchctl /var/jb/usr/bin/launchctl; do
+		if [ -x "$candidate" ]; then
+			LAUNCHCTL="$candidate"
+			break
+		fi
+	done
+fi
+
+if [ -n "$LAUNCHCTL" ] && [ -x "$LAUNCHCTL" ]; then
+	"$LAUNCHCTL" unload "$PLIST" >/dev/null 2>&1 || true
+	"$LAUNCHCTL" stop "$LABEL" >/dev/null 2>&1 || true
+fi
+exit 0

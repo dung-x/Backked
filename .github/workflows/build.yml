@@ -1,0 +1,153 @@
+name: Build Backked
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: backked-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # RootHide Theos fork: adds the rootless/roothide package schemes and libroothide.
+  ROOTHIDE_THEOS_COMMIT: 88506b2c22e9e07dd4ed055f23c9e398a117a2c7
+
+jobs:
+  host-tests:
+    name: C core host tests (ASan/UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run C core tests
+        run: bash scripts/test-host.sh
+
+  build:
+    name: Build ${{ matrix.variant }}
+    needs: host-tests
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: rootful
+            scheme: rootful
+          - variant: rootless
+            scheme: rootless
+          - variant: roothide
+            scheme: roothide
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ldid and dpkg
+        run: |
+          brew install ldid dpkg
+          command -v ldid
+          command -v dpkg-deb
+
+      - name: Install RootHide Theos
+        env:
+          THEOS: ${{ runner.temp }}/roothide-theos
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/roothide/theos.git "$THEOS"
+          git -C "$THEOS" checkout --detach "$ROOTHIDE_THEOS_COMMIT"
+          git -C "$THEOS" submodule update --init --recursive
+          test "$(git -C "$THEOS" rev-parse HEAD)" = "$ROOTHIDE_THEOS_COMMIT"
+          printf 'THEOS=%s\n' "$THEOS" >> "$GITHUB_ENV"
+          printf '%s/bin\n' "$THEOS" >> "$GITHUB_PATH"
+
+      - name: Build ${{ matrix.variant }} package
+        env:
+          VARIANT: ${{ matrix.variant }}
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          set -euo pipefail
+          cp "control.$VARIANT" control
+          make clean package FINALPACKAGE=1 DEBUG=0 \
+            THEOS_PACKAGE_SCHEME="$SCHEME" \
+            ARCHS=arm64
+          ls -lh packages/
+
+      - name: Verify ${{ matrix.variant }} package
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          deb=$(find packages -maxdepth 1 -type f -name '*.deb' -print -quit)
+          test -n "$deb"
+          bash scripts/verify-package.sh "$VARIANT" "$deb"
+
+      - name: Upload ${{ matrix.variant }} deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: backked-deb-${{ matrix.variant }}
+          path: packages/*.deb
+          if-no-files-found: error
+
+  publish:
+    name: Publish to dungxrepo
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      DUNGXREPO_DEPLOY_KEY: ${{ secrets.DUNGXREPO_DEPLOY_KEY }}
+    steps:
+      - name: Download built packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: backked-deb-*
+          path: dist
+          merge-multiple: true
+
+      - name: List built packages
+        run: ls -lh dist
+
+      - name: Configure dungxrepo deploy key
+        run: |
+          set -euo pipefail
+          test -n "$DUNGXREPO_DEPLOY_KEY" || {
+            echo 'DUNGXREPO_DEPLOY_KEY secret is not configured in this repository.' >&2
+            exit 1
+          }
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DUNGXREPO_DEPLOY_KEY" > "$HOME/.ssh/dungxrepo-deploy"
+          chmod 600 "$HOME/.ssh/dungxrepo-deploy"
+          cat > "$HOME/.ssh/known_hosts" <<'EOF'
+          github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+          github.com ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+          github.com ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+          EOF
+          chmod 600 "$HOME/.ssh/known_hosts"
+          cat > "$HOME/.ssh/config" <<'EOF'
+          Host github.com
+            IdentityFile ~/.ssh/dungxrepo-deploy
+            IdentitiesOnly yes
+          EOF
+          chmod 600 "$HOME/.ssh/config"
+
+      - name: Check out dungxrepo
+        run: git clone --depth 1 git@github.com:dung-x/dungxrepo.git dungxrepo
+
+      - name: Publish packages and indexes
+        run: |
+          set -euo pipefail
+          mkdir -p dungxrepo/debs
+          rm -f dungxrepo/debs/com.backked.*.deb
+          cp dist/*.deb dungxrepo/debs/
+          bash dungxrepo/generate-packages.sh
+          cd dungxrepo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'dungxrepo is already up to date'
+          else
+            git commit -m "Publish Backked ${GITHUB_SHA::7}"
+            git push origin main || (git pull --rebase origin main && git push origin main)
+          fi
