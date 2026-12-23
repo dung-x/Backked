@@ -35,6 +35,10 @@ ADDITIONAL_CFLAGS += \
 	-I$(THEOS_PROJECT_DIR)/ui \
 	-I$(THEOS_PROJECT_DIR)/daemon
 
+# The source uses modern Objective-C weak/strong references and blocks. Compile
+# every tool/tweak instance under ARC, including CLI and injected UI binaries.
+ADDITIONAL_OBJCFLAGS += -fobjc-arc
+
 # ---------------------------------------------------------------------------
 # backkedd: root LaunchDaemon that owns backup archives and restore work.
 # ---------------------------------------------------------------------------
