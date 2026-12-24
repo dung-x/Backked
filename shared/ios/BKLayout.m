@@ -92,10 +92,38 @@ NSString *const BKBackkedErrorDomain = @"com.backked.error";
 }
 
 - (NSString *)dpkgStatusPath {
+#if BK_SCHEME_ROOTHIDE || defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
+    /* RootHide exposes the package database at the real rootfs path in most
+       Bootstrap builds. Probe the logical jbroot path first for compatibility,
+       then fall back to rootfs, /private/var, and /var so the scan is layout-safe. */
+    NSArray<NSString *> *candidates = @[
+        [self jbPath:@"/var/lib/dpkg/status"],
+        jbroot(@"/var/lib/dpkg/status"),
+        @"/var/lib/dpkg/status",
+        @"/private/var/lib/dpkg/status",
+    ];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *path in candidates) {
+        if ([fm isReadableFileAtPath:path]) return path;
+    }
+#endif
     return [self jbPath:@"/var/lib/dpkg/status"];
 }
 
 - (NSString *)dpkgInfoDirectory {
+#if BK_SCHEME_ROOTHIDE || defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
+    NSArray<NSString *> *candidates = @[
+        [self jbPath:@"/var/lib/dpkg/info"],
+        jbroot(@"/var/lib/dpkg/info"),
+        @"/var/lib/dpkg/info",
+        @"/private/var/lib/dpkg/info",
+    ];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *path in candidates) {
+        BOOL isDir = NO;
+        if ([fm fileExistsAtPath:path isDirectory:&isDir] && isDir) return path;
+    }
+#endif
     return [self jbPath:@"/var/lib/dpkg/info"];
 }
 
@@ -105,10 +133,35 @@ NSString *const BKBackkedErrorDomain = @"com.backked.error";
 }
 
 - (NSString *)sourcesDirectory {
+#if BK_SCHEME_ROOTHIDE || defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
+    NSArray<NSString *> *candidates = @[
+        [self jbPath:@"/etc/apt/sources.list.d"],
+        jbroot(@"/etc/apt/sources.list.d"),
+        @"/etc/apt/sources.list.d",
+        @"/private/etc/apt/sources.list.d",
+    ];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *path in candidates) {
+        BOOL isDir = NO;
+        if ([fm fileExistsAtPath:path isDirectory:&isDir] && isDir) return path;
+    }
+#endif
     return [self jbPath:@"/etc/apt/sources.list.d"];
 }
 
 - (NSString *)mainSourcesFile {
+#if BK_SCHEME_ROOTHIDE || defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
+    NSArray<NSString *> *candidates = @[
+        [self jbPath:@"/etc/apt/sources.list"],
+        jbroot(@"/etc/apt/sources.list"),
+        @"/etc/apt/sources.list",
+        @"/private/etc/apt/sources.list",
+    ];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *path in candidates) {
+        if ([fm isReadableFileAtPath:path]) return path;
+    }
+#endif
     NSString *path = [self jbPath:@"/etc/apt/sources.list"];
     return [[NSFileManager defaultManager] fileExistsAtPath:path] ? path : nil;
 }
@@ -128,10 +181,19 @@ NSString *const BKBackkedErrorDomain = @"com.backked.error";
 
 - (NSArray<NSString *> *)preferenceDirectories {
     NSMutableArray<NSString *> *dirs = [NSMutableArray array];
+#if BK_SCHEME_ROOTHIDE || defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
+    NSArray<NSString *> *candidates = @[
+        [self jbPath:@"/var/mobile/Library/Preferences"],
+        jbroot(@"/var/mobile/Library/Preferences"),
+        @"/var/mobile/Library/Preferences",
+        @"/private/var/mobile/Library/Preferences",
+    ];
+#else
     NSArray<NSString *> *candidates = @[
         [self jbPath:@"/var/mobile/Library/Preferences"],
         @"/var/mobile/Library/Preferences",
     ];
+#endif
     for (NSString *dir in candidates) {
         if (![dirs containsObject:dir]) [dirs addObject:dir];
     }
@@ -144,6 +206,19 @@ NSString *const BKBackkedErrorDomain = @"com.backked.error";
 }
 
 - (NSString *)appGroupsBaseDirectory {
+#if BK_SCHEME_ROOTHIDE || defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
+    NSArray<NSString *> *candidates = @[
+        [self jbPath:@"/var/mobile/Containers/Shared/AppGroup"],
+        jbroot(@"/var/mobile/Containers/Shared/AppGroup"),
+        @"/var/mobile/Containers/Shared/AppGroup",
+        @"/private/var/mobile/Containers/Shared/AppGroup",
+    ];
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *path in candidates) {
+        BOOL isDir = NO;
+        if ([fm fileExistsAtPath:path isDirectory:&isDir] && isDir) return path;
+    }
+#endif
     return [self jbPath:@"/var/mobile/Containers/Shared/AppGroup"];
 }
 

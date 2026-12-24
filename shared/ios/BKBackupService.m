@@ -205,7 +205,15 @@ static NSSet<NSString *> *BKReadAutoInstalled(NSString *extendedStatesPath) {
 
 - (NSArray<BKInstalledPackage *> *)installedPackagesWithError:(NSError **)error {
     NSData *status = BKReadFileData(self.layout.dpkgStatusPath, 32 * 1024 * 1024, error);
-    if (!status) return nil;
+    if (!status) {
+#if defined(THEOS_PACKAGE_SCHEME_ROOTHIDE)
+        NSString *detail = [NSString stringWithFormat:
+            @"Could not read dpkg status on RootHide. Tried jbroot and rootfs candidates; selected=%@.",
+            self.layout.dpkgStatusPath ?: @"unknown"];
+        if (error) *error = BKMakeError(2, detail);
+#endif
+        return nil;
+    }
     NSMutableArray<BKInstalledPackage *> *all = [NSMutableArray array];
     char *cError = NULL;
     if (bk_dpkg_parse(status.bytes, status.length, BKCollectPackage, (__bridge void *)all, &cError) != 0) {
